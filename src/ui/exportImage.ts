@@ -30,7 +30,7 @@ export async function renderGardenImage(o: ExportOptions): Promise<HTMLCanvasEle
   ctx.textBaseline = 'alphabetic';
   // Wordmark
   ctx.fillStyle = SCENE.ink;
-  ctx.font = `330 ${Math.round(W * 0.022)}px "Fraunces Variable", Georgia, serif`;
+  ctx.font = `460 ${Math.round(W * 0.022)}px "Fraunces Variable", Georgia, serif`;
   ctx.fillText('bloom.', pad, pad + W * 0.02);
 
   if (o.title || o.stats) {
@@ -38,12 +38,12 @@ export async function renderGardenImage(o: ExportOptions): Promise<HTMLCanvasEle
     ctx.fillStyle = SCENE.ink;
     if (o.title) {
       ctx.globalAlpha = 0.85;
-      ctx.font = `500 ${Math.round(W * 0.011)}px "Quicksand Variable", system-ui, sans-serif`;
+      ctx.font = `600 ${Math.round(W * 0.011)}px "Quicksand Variable", system-ui, sans-serif`;
       ctx.fillText(o.title, W - pad, pad + W * 0.012);
     }
     if (o.stats && o.stats.wordsCompleted > 0) {
       ctx.globalAlpha = 0.5;
-      ctx.font = `500 ${Math.round(W * 0.0085)}px "Quicksand Variable", system-ui, sans-serif`;
+      ctx.font = `600 ${Math.round(W * 0.0085)}px "Quicksand Variable", system-ui, sans-serif`;
       const line = `${Math.round(o.stats.wpm)} wpm      ${Math.round(o.stats.accuracy)}% accuracy      ${o.snapshot.plants.length} flowers`;
       ctx.fillText(line, W - pad, pad + W * 0.012 + W * 0.016);
       ctx.globalAlpha = 1;

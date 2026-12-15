@@ -52,8 +52,8 @@ export interface GardenSnapshot {
   keys: number;
 }
 
-const DENSITY = 0.85;
-const MAX_MOTES = 28;
+const DENSITY = 1.45;
+const MAX_MOTES = 32;
 
 /**
  * Garden state: layout, growth springs and ambient particles.
@@ -149,7 +149,7 @@ export class Garden {
   }
 
   get capacity(): number {
-    return Math.round(Math.max(20, Math.min(120, (this.W / (24 * this.unit)) * DENSITY)));
+    return Math.round(Math.max(20, Math.min(150, (this.W / (24 * this.unit)) * DENSITY)));
   }
 
   get groundH(): number {
@@ -168,12 +168,12 @@ export class Garden {
 
   private makeTufts() {
     const r = mulberry32(this.tuftSeed ^ 0x51ed270b);
-    const n = 70;
+    const n = 120;
     for (let i = 0; i < n; i++) {
       const blades = [];
       const m = 3 + Math.floor(r() * 4);
       for (let j = 0; j < m; j++) {
-        blades.push({ a: range(r, -0.5, 0.5), len: range(r, 8, 22), w: range(r, 1.6, 2.6), bend: range(r, 0.2, 0.9), shade: r() });
+        blades.push({ a: range(r, -0.5, 0.5), len: range(r, 10, 30), w: range(r, 1.8, 2.9), bend: range(r, 0.2, 0.9), shade: r() });
       }
       this.tufts.push({ x: (i + range(r, -0.4, 0.4)) / n, depth: r(), blades, threshold: r() * 280 - 30, grow: spring(0, 40, 1) });
     }
@@ -207,6 +207,14 @@ export class Garden {
     }
     p.grow.target = 1;
     p.bloomQueued = true;
+    // Clean words often bring a small companion that opens alongside, so the
+    // understorey fills in and the garden feels full long before it is crowded.
+    const alive = this.plants.reduce((n, q) => n + (q.life.target > 0 ? 1 : 0), 0);
+    if (perfect && alive < this.capacity * 0.85 && this.rng() < 0.55) {
+      const c = this.spawn(word, wordIndex, p);
+      c.grow.target = 1;
+      c.bloomQueued = true;
+    }
     if (perfect && !p.rec.perfect) {
       p.rec.perfect = true;
       p.genome = makeGenome(p.rec);
@@ -265,7 +273,7 @@ export class Garden {
     const top = Math.max(96, this.H * (0.36 + 0.1 * c * c));
     const free = rootY - top;
     if (!this.protect) return free;
-    const m = 34 * this.unit;
+    const m = 52 * this.unit;
     const { left, right, bottom } = this.protect;
     if (xPx > left - m && xPx < right + m) return Math.max(0, Math.min(free, rootY - bottom - m));
     return free;
@@ -275,11 +283,11 @@ export class Garden {
     return this.H - this.groundH * (0.18 + 0.72 * depth);
   }
 
-  private spawn(word: string, wordIndex: number): Plant {
-    const seed = hashString(word + ':' + wordIndex) ^ this.seed;
+  private spawn(word: string, wordIndex: number, near?: Plant): Plant {
+    const seed = hashString(word + ':' + wordIndex + (near ? ':c' : '')) ^ this.seed;
     const r = mulberry32(seed);
-    let species = this.chooseSpecies(word, r);
-    const rare = this.streak > 0 && this.streak % 25 === 24 ? true : r() < 0.012;
+    let species = near ? (r() < 0.7 ? 'wild' : this.streak >= 8 && r() < 0.5 ? 'bell' : 'daisy') : this.chooseSpecies(word, r);
+    const rare = !near && (this.streak > 0 && this.streak % 25 === 24 ? true : r() < 0.012);
     if (rare) species = 'ranunculus';
 
     // Best-candidate sampling: blue-noise spacing reads as composed rather than scattered.
@@ -287,17 +295,19 @@ export class Garden {
     const minH = species === 'wild' ? 0.045 : 0.09;
     let best = { x: 0.5, depth: 0.5, height: natural, score: -Infinity };
     const alive = this.plants.filter((p) => p.life.target > 0);
-    const ideal = (this.W / this.capacity) * 1.6;
+    const ideal = (this.W / this.capacity) * 1.25;
     const early = Math.max(0, 1 - alive.length / 14);
     for (let i = 0; i < 32; i++) {
       // Half the candidates are free, half drift beside an existing plant: drifts, not a grid.
       let x: number;
-      if (alive.length > 2 && i % 2 === 1) {
+      if (near) x = near.rec.x + (r() < 0.5 ? -1 : 1) * range(r, 0.35, 1.1) * (ideal / this.W);
+      else if (alive.length > 2 && i % 2 === 1) {
         const n = alive[Math.floor(r() * alive.length)];
         x = n.rec.x + (r() < 0.5 ? -1 : 1) * range(r, 0.6, 1.6) * (ideal / this.W);
       } else x = 0.03 + r() * 0.94;
       if (x < 0.02 || x > 0.98) continue;
-      const depth = Math.pow(r(), 0.85);
+      // Companions sit low and in front of the flower they accompany.
+      const depth = near ? Math.min(near.rec.depth, r() * 0.5) : Math.pow(r(), 0.85);
       const scale = 1 - depth * 0.38;
       const xPx = x * this.W;
       const room = this.headroom(xPx, this.rootY(depth)) / this.H / scale;
@@ -316,6 +326,7 @@ export class Garden {
       const score = spacing + centre + fit * ideal * 0.6 + r() * ideal * 0.3;
       if (score > best.score) best = { x, depth, height, score };
     }
+    if (near) best.height = Math.min(best.height, natural * 0.85);
     if (best.score === -Infinity) {
       // Nowhere tall enough: tuck a small wildflower into the front row.
       species = 'wild';

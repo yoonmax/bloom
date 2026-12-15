@@ -3,11 +3,13 @@ import type { GardenSnapshot } from '../garden/garden';
 /** The only preferences left: everything else is the game's own design. */
 export interface Settings {
   sound: boolean;
+  music: boolean;
   volume: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   sound: true,
+  music: true,
   volume: 0.5,
 };
 
@@ -19,6 +21,7 @@ export function loadSettings(): Settings {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
     return {
       sound: typeof raw.sound === 'boolean' ? raw.sound : DEFAULT_SETTINGS.sound,
+      music: typeof raw.music === 'boolean' ? raw.music : DEFAULT_SETTINGS.music,
       volume: typeof raw.volume === 'number' ? raw.volume : DEFAULT_SETTINGS.volume,
     };
   } catch {

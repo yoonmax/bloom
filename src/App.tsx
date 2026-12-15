@@ -9,7 +9,7 @@ import { TypingLine } from './ui/TypingLine';
 import { Menu } from './ui/Menu';
 import { Results } from './ui/Results';
 import { Collection } from './ui/Collection';
-import { SoundToggle } from './ui/SoundToggle';
+import { MusicToggle, SoundToggle } from './ui/SoundToggle';
 import { downloadGarden, gardenBlob } from './ui/exportImage';
 
 type Screen = 'menu' | 'play' | 'gardens';
@@ -52,7 +52,7 @@ export default function App() {
   const garden = useMemo(() => new Garden(newSeed()), []);
   const session = useMemo(() => new Session(garden), [garden]);
   const phase = useSyncExternalStore(session.subscribe, session.getPhase);
-  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__bloom = { garden, session };
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__bloom = { garden, session, sound };
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lineRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -70,10 +70,19 @@ export default function App() {
 
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => {
-    sound.enabled = settings.sound;
+    sound.setEnabled(settings.sound);
     sound.setVolume(settings.volume);
   }, [settings.sound, settings.volume]);
-  const toggleSound = useCallback(() => setSettings((s) => ({ ...s, sound: !s.sound })), []);
+  useEffect(() => sound.setMusic(settings.music), [settings.music]);
+  // Toggles are user gestures, so they may also wake the audio context.
+  const toggleSound = useCallback(() => {
+    sound.unlock();
+    setSettings((s) => ({ ...s, sound: !s.sound }));
+  }, []);
+  const toggleMusic = useCallback(() => {
+    sound.unlock();
+    setSettings((s) => ({ ...s, music: !s.music }));
+  }, []);
 
   // ——— screens ———
   const begin = useCallback(() => {
@@ -81,6 +90,7 @@ export default function App() {
     begun.current = true;
     sound.unlock();
     sound.ui();
+    sound.startMusic();
     // Focus inside the gesture so mobile keyboards open.
     inputRef.current?.focus({ preventScroll: true });
     garden.releaseHero();
@@ -223,7 +233,7 @@ export default function App() {
       <p className={'hint' + (live && phase === 'ready' ? ' hint--on' : '')} aria-hidden="true">start typing</p>
 
       {(screen === 'menu' || menuLeaving) && (
-        <Menu leaving={menuLeaving} savedCount={gardens.length} soundOn={settings.sound} onToggleSound={toggleSound} onBegin={begin} onGardens={() => setScreen('gardens')} />
+        <Menu leaving={menuLeaving} savedCount={gardens.length} soundOn={settings.sound} onToggleSound={toggleSound} musicOn={settings.music} onToggleMusic={toggleMusic} onBegin={begin} onGardens={() => setScreen('gardens')} />
       )}
 
       {playing && (
@@ -233,6 +243,7 @@ export default function App() {
           </button>
           <div className="hud__right">
             <LiveWpm session={session} phase={phase} />
+            <MusicToggle on={settings.music} onToggle={toggleMusic} />
             <SoundToggle on={settings.sound} onToggle={toggleSound} />
             {phase === 'typing' && (
               <button type="button" className="quiet" onClick={finish} title="End the session (Esc)">

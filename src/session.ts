@@ -70,7 +70,10 @@ export class Session {
   backspace(word = false) {
     if (this.phase === 'results') return;
     const ev = word ? this.engine.deleteWord() : this.engine.backspace();
-    if (ev.type !== 'none') this.notify(ev);
+    if (ev.type !== 'none') {
+      sound.erase();
+      this.notify(ev);
+    }
   }
 
   private notify(ev: KeyEvent) {
@@ -82,7 +85,7 @@ export class Session {
     const w = this.engine.words;
     if (ev.type === 'char') {
       this.garden.onChar(ev.wordIndex, w[ev.wordIndex].target, ev.correct, ev.progress);
-      if (ev.correct) sound.key();
+      if (ev.correct) sound.key(ev.progress);
       else sound.mistake();
     } else if (ev.type === 'submit') {
       this.garden.onSubmit(ev.wordIndex, ev.word, ev.perfect, ev.streak);

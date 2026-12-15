@@ -246,6 +246,20 @@ export function makeGenome(rec: PlantRecord): Genome {
       break;
     }
   }
+  // Heads and foliage drawn a little larger than life so each bloom reads at a glance.
+  // One shared scale keeps every species in proportion with the others.
+  const HEAD = 1.32;
+  g.radius *= HEAD;
+  g.stemW *= 1.18;
+  for (const f of g.florets) {
+    f.size *= HEAD;
+    f.len *= 1.22;
+  }
+  for (const b of g.bells) b.size *= HEAD;
+  for (const l of g.leaves) {
+    if (l.len > 1) l.len *= 1.2; // absolute lengths in px; fractions of the stem scale already
+    if (l.wid > 1) l.wid *= 1.2;
+  }
   return g;
 }
 

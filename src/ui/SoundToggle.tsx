@@ -15,3 +15,16 @@ export function SoundToggle({ on, onToggle }: { on: boolean; onToggle: () => voi
     </button>
   );
 }
+
+export function MusicToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" className="quiet icon" onClick={onToggle} aria-pressed={on} aria-label={on ? 'Music on' : 'Music off'} title={on ? 'Turn music off' : 'Turn music on'}>
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M7 12.6V4.4l6.5-1.4v8.2" />
+        <ellipse cx="5.3" cy="12.8" rx="1.8" ry="1.4" />
+        <ellipse cx="11.8" cy="11.4" rx="1.8" ry="1.4" />
+        {!on && <path d="M3 3l12 12" />}
+      </svg>
+    </button>
+  );
+}

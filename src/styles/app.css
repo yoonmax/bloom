@@ -14,7 +14,7 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   /* Size of the typing line: large, not enormous. */
-  --line: clamp(30px, 3.3vw, 46px);
+  --line: clamp(32px, 3.6vw, 52px);
   /* Vertical centre of the typing line. */
   --line-y: calc(var(--vvh, 100dvh) * 0.4);
   color-scheme: dark;
@@ -27,7 +27,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--round);
-  font-weight: 450;
+  font-weight: 520;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow: hidden;
@@ -54,7 +54,7 @@ button { font: inherit; color: inherit; }
   padding: 8px 10px;
   border-radius: 8px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--ink-3);
   cursor: pointer;
@@ -102,8 +102,8 @@ button { font: inherit; color: inherit; }
   width: min(92vw, 940px);
   height: calc(var(--line) * 1.8);
   font-size: var(--line);
-  font-weight: 450;
-  letter-spacing: 0.012em;
+  font-weight: 600;
+  letter-spacing: 0.008em;
   /* Words appear and dissolve at the edges rather than being cut off. */
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
@@ -185,7 +185,7 @@ button { font: inherit; color: inherit; }
 .menu__title {
   margin: 0;
   font-family: var(--serif);
-  font-weight: 290;
+  font-weight: 430;
   font-variation-settings: 'SOFT' 100, 'WONK' 0, 'opsz' 144;
   font-size: clamp(68px, 9.5vw, 136px);
   line-height: 0.95;
@@ -211,7 +211,7 @@ button { font: inherit; color: inherit; }
   background: rgba(245, 246, 243, 0.035);
   color: var(--ink);
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.05em;
   cursor: pointer;
   -webkit-backdrop-filter: blur(6px);
@@ -259,7 +259,7 @@ button { font: inherit; color: inherit; }
 .hud--on { opacity: 1; }
 .hud__mark {
   font-family: var(--serif);
-  font-weight: 330;
+  font-weight: 460;
   font-variation-settings: 'SOFT' 100, 'WONK' 0, 'opsz' 48;
   font-size: 21px;
   letter-spacing: -0.01em;
@@ -290,7 +290,7 @@ button { font: inherit; color: inherit; }
 .results__name {
   margin: 0 0 26px;
   font-family: var(--serif);
-  font-weight: 320;
+  font-weight: 440;
   font-variation-settings: 'SOFT' 100, 'WONK' 0, 'opsz' 72;
   font-size: clamp(24px, 2.3vw, 32px);
   letter-spacing: -0.01em;
@@ -309,7 +309,7 @@ button { font: inherit; color: inherit; }
 .results__stat:nth-child(3) { animation-delay: 0.84s; }
 .results__stat:nth-child(4) { animation-delay: 0.91s; }
 .results__stat:nth-child(5) { animation-delay: 0.98s; }
-.results__stat dd { margin: 0; font-size: clamp(22px, 2vw, 28px); font-weight: 500; font-variant-numeric: tabular-nums; }
+.results__stat dd { margin: 0; font-size: clamp(22px, 2vw, 28px); font-weight: 600; font-variant-numeric: tabular-nums; }
 .results__stat dt { margin-top: 3px; font-size: 12.5px; color: var(--ink-3); letter-spacing: 0.03em; }
 .results__actions {
   display: flex;
@@ -339,7 +339,7 @@ button { font: inherit; color: inherit; }
 .page-title {
   margin: 0;
   font-family: var(--serif);
-  font-weight: 300;
+  font-weight: 420;
   font-variation-settings: 'SOFT' 100, 'WONK' 0, 'opsz' 144;
   font-size: clamp(40px, 5vw, 64px);
   letter-spacing: -0.02em;
@@ -364,7 +364,7 @@ button { font: inherit; color: inherit; }
 .thumb::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hair); pointer-events: none; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 800ms var(--ease-out); animation: fade 400ms ease both; }
 .tile:hover .thumb img { transform: scale(1.025); }
-.tile__name { font-family: var(--serif); font-weight: 340; font-variation-settings: 'SOFT' 100, 'opsz' 24; font-size: 18px; color: var(--ink); }
+.tile__name { font-family: var(--serif); font-weight: 460; font-variation-settings: 'SOFT' 100, 'opsz' 24; font-size: 18px; color: var(--ink); }
 .tile__meta { font-size: 12.5px; color: var(--ink-3); display: inline-flex; align-items: center; }
 .tile__sep { display: inline-block; width: 1px; height: 10px; background: var(--ink-4); margin: 0 10px; }
 
@@ -386,7 +386,7 @@ button { font: inherit; color: inherit; }
   width: min(100%, 640px);
   font: inherit;
   font-family: var(--serif);
-  font-weight: 300;
+  font-weight: 420;
   font-variation-settings: 'SOFT' 100, 'WONK' 0, 'opsz' 144;
   font-size: clamp(30px, 4vw, 48px);
   letter-spacing: -0.02em;
@@ -403,7 +403,7 @@ button { font: inherit; color: inherit; }
 .viewer__stats { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0 0 18px; }
 .viewer__stats div { display: flex; flex-direction: column-reverse; }
 .viewer__stats dt { font-size: 12px; color: var(--ink-3); }
-.viewer__stats dd { margin: 0; font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.viewer__stats dd { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .viewer__actions { display: flex; flex-wrap: wrap; gap: 0 4px; align-items: center; margin-left: -10px; }
 .confirm { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; color: var(--ink-2); padding-left: 10px; }
 .viewer__close {
@@ -428,7 +428,7 @@ button { font: inherit; color: inherit; }
 /* ——— small screens ——— */
 
 @media (max-width: 640px) {
-  :root { --line: clamp(28px, 8vw, 36px); --line-y: calc(var(--vvh, 100dvh) * 0.36); }
+  :root { --line: clamp(30px, 8.4vw, 38px); --line-y: calc(var(--vvh, 100dvh) * 0.36); }
   /* Fewer words on a phone: the active word and the next, with the rest dissolving at the edge. */
   .stream {
     width: 100vw;
