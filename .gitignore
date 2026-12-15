@@ -13,3 +13,4 @@ playwright-report
 .playwright-mcp
 .claude
 *.tsbuildinfo
+.env*
