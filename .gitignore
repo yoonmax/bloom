@@ -12,3 +12,4 @@ playwright-report
 /tmp
 .playwright-mcp
 .claude
+*.tsbuildinfo
