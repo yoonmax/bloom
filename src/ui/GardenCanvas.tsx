@@ -26,7 +26,7 @@ export function GardenCanvas({ garden, pulled = false, clearBelow, className, la
 
   useEffect(() => {
     const canvas = ref.current!;
-    const ctx = canvas.getContext('2d', { alpha: true })!;
+    const ctx = canvas.getContext('2d', { alpha: false })!;
     let raf = 0;
     let last = performance.now();
     let dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -34,8 +34,9 @@ export function GardenCanvas({ garden, pulled = false, clearBelow, className, la
     let H = 0;
     let detail = 1;
     let slowFrames = 0;
-    const zoom = spring(1, 22, 1);
-    const lift = spring(0, 22, 1);
+    // The camera eases back slowly at the end of a session: a long exhale.
+    const zoom = spring(1, 9, 1);
+    const lift = spring(0, 9, 1);
 
     const resize = () => {
       const r = canvas.getBoundingClientRect();
@@ -59,7 +60,7 @@ export function GardenCanvas({ garden, pulled = false, clearBelow, className, la
         // Pull back just far enough that the tallest flower clears the results.
         const top = garden.topmost();
         const room = H - clearRef.current - 12;
-        if (H - top > 1) z = Math.max(0.55, Math.min(0.93, room / (H - top)));
+        if (H - top > 1) z = Math.max(0.6, Math.min(0.96, room / (H - top)));
       }
       zoom.target = pulledRef.current ? z : 1;
       lift.target = 0;
@@ -70,7 +71,7 @@ export function GardenCanvas({ garden, pulled = false, clearBelow, className, la
       stepSpring(zoom, dt);
       stepSpring(lift, dt);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      renderGarden(ctx, garden, { width: W, height: H, background: false, view: { scale: zoom.x, offsetY: lift.x }, detail });
+      renderGarden(ctx, garden, { width: W, height: H, background: true, view: { scale: zoom.x, offsetY: lift.x }, detail });
 
       // Adaptive detail: if frames are consistently slow, lower resolution, then detail.
       if (dtMs > 24 && dtMs < 200) slowFrames++;

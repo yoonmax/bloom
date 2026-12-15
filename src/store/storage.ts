@@ -1,41 +1,14 @@
-import type { GardenSnapshot, Density, StylePref } from '../garden/garden';
-import type { PaletteId } from '../garden/palette';
-import type { ContentKind } from '../engine/words';
+import type { GardenSnapshot } from '../garden/garden';
 
-export type ThemePref = 'system' | 'light' | 'dark';
-export type MotionPref = 'system' | 'full' | 'reduced';
-export type FontSize = 'small' | 'medium' | 'large';
-export type CaretStyle = 'line' | 'seed' | 'underline';
-export type Mode = 'zen' | 'sprint' | 'garden';
-
+/** The only preferences left: everything else is the game's own design. */
 export interface Settings {
-  theme: ThemePref;
   sound: boolean;
   volume: number;
-  motion: MotionPref;
-  fontSize: FontSize;
-  caret: CaretStyle;
-  mode: Mode;
-  sprint: 15 | 30 | 60 | 120;
-  content: ContentKind;
-  palette: PaletteId;
-  density: Density;
-  style: StylePref;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'system',
   sound: true,
-  volume: 0.45,
-  motion: 'system',
-  fontSize: 'medium',
-  caret: 'line',
-  mode: 'zen',
-  sprint: 30,
-  content: 'words',
-  palette: 'meadow',
-  density: 'balanced',
-  style: 'auto',
+  volume: 0.5,
 };
 
 const SETTINGS_KEY = 'bloom.settings';
@@ -44,7 +17,10 @@ const GARDENS_KEY = 'bloom.gardens';
 export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-    return { ...DEFAULT_SETTINGS, ...raw };
+    return {
+      sound: typeof raw.sound === 'boolean' ? raw.sound : DEFAULT_SETTINGS.sound,
+      volume: typeof raw.volume === 'number' ? raw.volume : DEFAULT_SETTINGS.volume,
+    };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -74,9 +50,10 @@ export interface SavedGarden {
   id: string;
   name: string;
   createdAt: number;
-  mode: Mode;
+  /** Present on gardens saved by earlier versions with several modes. */
+  mode?: string;
   modeDetail?: string;
-  theme: 'light' | 'dark';
+  theme?: string;
   stats: SessionStats;
   garden: GardenSnapshot;
 }

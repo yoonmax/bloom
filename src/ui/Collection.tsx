@@ -4,32 +4,30 @@ import type { SavedGarden } from '../store/storage';
 import { renderThumb, downloadGarden } from './exportImage';
 import { Garden } from '../garden/garden';
 import { GardenCanvas } from './GardenCanvas';
-import { formatDate, formatTime, modeLabel } from './format';
-import type { ThemeName } from '../garden/palette';
+import { formatDate, formatTime } from './format';
 
 interface Props {
   gardens: SavedGarden[];
-  theme: ThemeName;
   reduced: boolean;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
-  onPlay: () => void;
+  onBack: () => void;
 }
 
 const thumbs = new Map<string, string>();
 
-function Thumb({ g, theme }: { g: SavedGarden; theme: ThemeName }) {
-  const key = g.id + theme + g.garden.palette;
+function Thumb({ g }: { g: SavedGarden }) {
+  const key = g.id + ':dusk';
   const [src, setSrc] = useState(() => thumbs.get(key) ?? '');
   useEffect(() => {
     if (thumbs.has(key)) return setSrc(thumbs.get(key)!);
     const id = requestIdleCallbackSafe(() => {
-      const url = renderThumb(g.garden, theme);
+      const url = renderThumb(g.garden);
       thumbs.set(key, url);
       setSrc(url);
     });
     return () => cancelIdleSafe(id);
-  }, [key, g.garden, theme]);
+  }, [key, g.garden]);
   return <div className="thumb">{src && <img src={src} alt="" draggable={false} />}</div>;
 }
 
@@ -37,28 +35,37 @@ const requestIdleCallbackSafe = (fn: () => void): number =>
   typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(fn, { timeout: 300 }) : (setTimeout(fn, 16) as unknown as number);
 const cancelIdleSafe = (id: number) => (typeof window.cancelIdleCallback === 'function' ? window.cancelIdleCallback(id) : clearTimeout(id));
 
-export function Collection({ gardens, theme, reduced, onRename, onDelete, onPlay }: Props) {
+export function Collection({ gardens, reduced, onRename, onDelete, onBack }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const current = gardens.find((g) => g.id === open) ?? null;
   const sorted = useMemo(() => [...gardens].sort((a, b) => b.createdAt - a.createdAt), [gardens]);
 
+  useEffect(() => {
+    if (open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onBack();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onBack]);
+
   return (
     <section className="collection" aria-labelledby="collection-title">
       <div className="collection__head">
-        <h1 id="collection-title" className="page-title">Your garden</h1>
+        <button type="button" className="quiet collection__back" onClick={onBack}>back</button>
+        <h1 id="collection-title" className="page-title">your gardens</h1>
         <p className="page-sub">{gardens.length === 0 ? 'Nothing saved yet.' : `${gardens.length} saved ${gardens.length === 1 ? 'garden' : 'gardens'}, kept in this browser.`}</p>
       </div>
       {gardens.length === 0 ? (
         <div className="collection__empty">
-          <p>Finish a session and choose <em>Save garden</em> to keep it here.</p>
-          <button type="button" className="btn btn--primary" onClick={onPlay}>Start typing</button>
+          <p>End a session and choose save garden to keep it here.</p>
         </div>
       ) : (
         <ul className="grid">
           {sorted.map((g) => (
             <li key={g.id}>
               <button type="button" className="tile" onClick={() => setOpen(g.id)}>
-                <Thumb g={g} theme={theme} />
+                <Thumb g={g} />
                 <span className="tile__name">{g.name}</span>
                 <span className="tile__meta">
                   {formatDate(g.createdAt)}
@@ -70,19 +77,18 @@ export function Collection({ gardens, theme, reduced, onRename, onDelete, onPlay
           ))}
         </ul>
       )}
-      {current && createPortal(<Viewer key={current.id} saved={current} theme={theme} reduced={reduced} onClose={() => setOpen(null)} onRename={onRename} onDelete={(id) => { setOpen(null); onDelete(id); }} />, document.body)}
+      {current && createPortal(<Viewer key={current.id} saved={current} reduced={reduced} onClose={() => setOpen(null)} onRename={onRename} onDelete={(id) => { setOpen(null); onDelete(id); }} />, document.body)}
     </section>
   );
 }
 
-function Viewer({ saved, theme, reduced, onClose, onRename, onDelete }: { saved: SavedGarden; theme: ThemeName; reduced: boolean; onClose: () => void; onRename: (id: string, name: string) => void; onDelete: (id: string) => void }) {
+function Viewer({ saved, reduced, onClose, onRename, onDelete }: { saved: SavedGarden; reduced: boolean; onClose: () => void; onRename: (id: string, name: string) => void; onDelete: (id: string) => void }) {
   const garden = useMemo(() => {
     const g = Garden.fromSnapshot(saved.garden, { grown: true });
-    g.setTheme(theme);
     g.reduced = reduced;
     if (!reduced) g.replay(2.2);
     return g;
-  }, [saved, theme, reduced]);
+  }, [saved, reduced]);
   const [name, setName] = useState(saved.name);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -115,32 +121,27 @@ function Viewer({ saved, theme, reduced, onClose, onRename, onDelete }: { saved:
           <span className="sr-only">Garden name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} maxLength={60} />
         </label>
-        <p className="viewer__meta">
-          {formatDate(saved.createdAt)}
-          <span className="tile__sep" aria-hidden="true" />
-          {modeLabel(saved.mode, saved.modeDetail)}
-        </p>
+        <p className="viewer__meta">{formatDate(saved.createdAt)}</p>
         <dl className="viewer__stats">
           <div><dt>wpm</dt><dd>{Math.round(s.wpm)}</dd></div>
           <div><dt>accuracy</dt><dd>{Math.round(s.accuracy)}%</dd></div>
           <div><dt>words</dt><dd>{s.wordsCompleted}</dd></div>
-          <div><dt>longest streak</dt><dd>{s.longestStreak}</dd></div>
           <div><dt>time</dt><dd>{formatTime(s.elapsedMs)}</dd></div>
-          <div><dt>plants</dt><dd>{saved.garden.plants.length}</dd></div>
+          <div><dt>flowers</dt><dd>{saved.garden.plants.length}</dd></div>
         </dl>
         <div className="viewer__actions">
-          <button type="button" className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await downloadGarden({ snapshot: saved.garden, theme, title: saved.name, stats: s }, `${saved.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'bloom'}.png`); } finally { setBusy(false); } }}>
-            {busy ? 'Preparing image…' : 'Download image'}
+          <button type="button" className="quiet" disabled={busy} onClick={async () => { setBusy(true); try { await downloadGarden({ snapshot: saved.garden, title: saved.name, stats: s }, `${saved.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'bloom'}.png`); } finally { setBusy(false); } }}>
+            {busy ? 'preparing image…' : 'download image'}
           </button>
-          <button type="button" className="btn" onClick={() => garden.replay(2.2)} disabled={reduced}>Replay growth</button>
+          <button type="button" className="quiet" onClick={() => garden.replay(2.2)} disabled={reduced}>replay growth</button>
           {confirm ? (
             <span className="confirm" role="group" aria-label="Confirm delete">
               <span>Delete this garden?</span>
-              <button type="button" className="btn btn--danger" onClick={() => onDelete(saved.id)}>Delete</button>
-              <button type="button" className="btn" onClick={() => setConfirm(false)}>Keep</button>
+              <button type="button" className="quiet quiet--danger" onClick={() => onDelete(saved.id)}>delete</button>
+              <button type="button" className="quiet" onClick={() => setConfirm(false)}>keep</button>
             </span>
           ) : (
-            <button type="button" className="btn btn--quiet" onClick={() => setConfirm(true)}>Delete</button>
+            <button type="button" className="quiet" onClick={() => setConfirm(true)}>delete</button>
           )}
         </div>
       </div>

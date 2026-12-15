@@ -30,68 +30,18 @@ wildflower greenhouse trellis canopy sapling spring summer autumn winter season 
 breeze field petals unfold flourish tendril chlorophyll photosynthesis germinate perennial
 `.trim().split(/\s+/);
 
-/** Public-domain passages (authors published before 1929). */
-export const PASSAGES: { text: string; source: string }[] = [
-  { text: 'Adopt the pace of nature: her secret is patience.', source: 'Ralph Waldo Emerson' },
-  { text: 'I believe a leaf of grass is no less than the journey-work of the stars.', source: 'Walt Whitman' },
-  { text: 'In every walk with nature one receives far more than he seeks.', source: 'John Muir' },
-  { text: 'Heaven is under our feet as well as over our heads.', source: 'Henry David Thoreau' },
-  { text: 'To see a world in a grain of sand and a heaven in a wild flower, hold infinity in the palm of your hand and eternity in an hour.', source: 'William Blake' },
-  { text: 'To make a prairie it takes a clover and one bee, one clover, and a bee, and revery. The revery alone will do, if bees are few.', source: 'Emily Dickinson' },
-  { text: 'I wandered lonely as a cloud that floats on high over vales and hills, when all at once I saw a crowd, a host, of golden daffodils.', source: 'William Wordsworth' },
-  { text: "There's rosemary, that's for remembrance; pray, love, remember: and there is pansies, that's for thoughts.", source: 'William Shakespeare' },
-  { text: 'The poetry of earth is never dead.', source: 'John Keats' },
-  { text: 'Who has seen the wind? Neither I nor you: but when the leaves hang trembling, the wind is passing through.', source: 'Christina Rossetti' },
-  { text: 'If you look the right way, you can see that the whole world is a garden.', source: 'Frances Hodgson Burnett' },
-  { text: 'Where you tend a rose, my lad, a thistle cannot grow.', source: 'Frances Hodgson Burnett' },
-  { text: 'Live in each season as it passes; breathe the air, drink the drink, taste the fruit, and resign yourself to the influence of the earth.', source: 'Henry David Thoreau' },
-  { text: 'I would rather sit on a pumpkin and have it all to myself, than be crowded on a velvet cushion.', source: 'Henry David Thoreau' },
-  { text: 'Flower in the crannied wall, I pluck you out of the crannies, I hold you here, root and all, in my hand.', source: 'Alfred Tennyson' },
-  { text: 'Hope is the thing with feathers that perches in the soul, and sings the tune without the words, and never stops at all.', source: 'Emily Dickinson' },
-  { text: 'Earth laughs in flowers.', source: 'Ralph Waldo Emerson' },
-  { text: 'I went to the woods because I wished to live deliberately, to front only the essential facts of life.', source: 'Henry David Thoreau' },
-];
-
-export type ContentKind = 'words' | 'passages';
-
 export interface WordSource {
   next(): string;
-  /** Attribution for the passage the given word index belongs to, if any. */
-  sourceAt?(index: number): string | undefined;
 }
 
-export function createWordSource(kind: ContentKind, rng: Rng): WordSource {
-  if (kind === 'passages') {
-    const order = [...PASSAGES.keys()].sort(() => rng() - 0.5);
-    let p = 0;
-    let queue: string[] = [];
-    let produced = 0;
-    const spans: { start: number; source: string }[] = [];
-    return {
-      next() {
-        if (queue.length === 0) {
-          const passage = PASSAGES[order[p % order.length]];
-          p++;
-          queue = passage.text.split(/\s+/);
-          spans.push({ start: produced, source: passage.source });
-        }
-        produced++;
-        return queue.shift()!;
-      },
-      sourceAt(index) {
-        let found: string | undefined;
-        for (const s of spans) if (s.start <= index) found = s.source;
-        return found;
-      },
-    };
-  }
-
+/** An endless, gently varied stream of lowercase words. */
+export function createWordSource(rng: Rng): WordSource {
   const recent: string[] = [];
   return {
     next() {
       let w = '';
       for (let tries = 0; tries < 8; tries++) {
-        w = rng() < 0.22 ? pick(rng, BOTANICAL) : pick(rng, COMMON);
+        w = rng() < 0.28 ? pick(rng, BOTANICAL) : pick(rng, COMMON);
         if (!recent.includes(w)) break;
       }
       recent.push(w);

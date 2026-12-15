@@ -1,54 +1,58 @@
 # bloom.
 
-A quiet typing game. Every word you type grows a living garden.
+A quiet typing game. Every word you type grows a small garden at dusk.
 
 **Play it:** https://bloom-typing.vercel.app
 
-![bloom. in light mode: a passage of words above a meadow of procedural flowers](docs/play-light.png)
+![The title screen: the word bloom. beside a single pink cosmos on a deep green-black background](docs/menu.jpg)
 
-Each correct keystroke lifts a stem a little further. Leaves unfold as the word takes shape, and when you finish it the bud opens into a flower. Mistakes make a plant shiver; they never take anything away. Over a session the flowers settle into a garden that is yours alone, and you can keep it.
+The game opens on a single flower. Press **begin** and the flower walks into the garden as a line of words drifts in. There is one mode, with no timer and no rules: type the word in front of you and keep going for as long as you like.
 
-## Features
+Each correct keystroke lifts a stem a little further. Leaves unfold as the word takes shape, and the moment you finish it the bud opens, in step with the next word gliding into place. Mistakes turn a letter soft rose and make the plant shiver; they never take anything away.
 
-- **Three modes.** *Zen* has no timer. *Sprint* runs for 15, 30, 60 or 120 seconds. *Garden* lets you write anything you like and choose the plant and palette as you go.
-- **A procedural garden.** Daisies, tulips, cosmos, poppies, wildflower clusters and arching bellflowers, each with its own way of growing: poppy buds nod until the word is done and then lift their heads, cosmos branch, tulips ripen from green. A rare ranunculus turns up now and then.
-- **Real motion.** Growth is driven by damped springs and keystroke impulses. A slow breeze moves across the garden, and each plant also sways on its own phase. Pollen drifts up from fresh blooms during a streak.
-- **Honest metrics.** Net wpm, raw wpm, keystroke accuracy, corrected and uncorrected mistakes, and streaks. See *How scores work* below.
-- **Your garden collection.** Save gardens to the browser, rename them, replay their growth and download them as clean, high-resolution images (2880×1800).
-- **Soft, synthesized sound.** Built with the Web Audio API. Nothing is sampled, so there are no audio licences to worry about.
-- **Light and dark themes**, five palettes (Meadow, Spring, Dusk, Autumn, Frost), three garden densities, three caret styles and three text sizes.
-- **Accessible.** Keyboard navigation, visible focus, reduced-motion support (system setting or manual), mistakes marked by underlines as well as colour, and screen-reader labels.
-- **Responsive.** Works on phones and tablets with the native keyboard. The garden adapts its resolution and detail if frames start to drop.
+![Typing: three words on one line above a growing garden](docs/play.jpg)
 
-![Dark mode with the Dusk palette](docs/play-dark.png)
+## Design
 
-![Results after a session](docs/results.png)
+- **One line of words.** Only two or three words are visible at a time, on a single horizontal track. The active word is nearly opaque white, the next one sits at about a third of that, and a finished word drifts left and dissolves. Every word keeps the same element for its whole life, and positions come from measured widths, so short and long words never make the line jump.
+- **Botanical drawing.** Daisies, tulips, cosmos, poppies, wildflower clusters and arching bellflowers, all drawn procedurally in Canvas 2D. Petals have base-to-tip gradients and fine creases, leaves are two-toned either side of the midrib, stems carry a lit edge, and back rows dissolve into the dusk. A rare ranunculus turns up now and then.
+- **Organic growth.** The stem extends along its own curve, leaves open from against the stem, a bud forms with colour at its tip, and the petals unfold one after another before settling with a breath of overshoot. Growth and bloom are driven by damped springs; the typing line uses exact critically damped motion, so it never bounces.
+- **Composition.** Flowers keep to the lower part of the screen in a gentle dip beneath the words, with blue-noise spacing, drifts and varied heights. Older plants are retired gracefully, so the garden fills out without ever crowding the line.
+- **Sound.** Soft, rounded key taps, a plucked note for each word and a small chime for each bloom, all synthesized with the Web Audio API.
+- **End of session.** Press <kbd>Esc</kbd> or **end**. The line fades, the camera eases back, and a few small numbers appear above the garden. Keep growing, save the garden, download a 2880×1800 image, or start a new one. Saved gardens live in the browser and open from **your gardens** on the title screen.
+
+![The end of a session: name, five small statistics and a full garden](docs/results.jpg)
 
 ## How scores work
 
 - **wpm** counts the characters of words typed correctly, plus their spaces, divided by five, per minute. Words submitted with mistakes don't count.
-- **Raw wpm** counts every keystroke.
 - **Accuracy** is correct keystrokes out of all keystrokes. A mistake you fix still counts against it.
-- In Zen and Garden, pauses longer than three seconds stop the clock. Sprint uses the wall clock.
+- Pauses longer than three seconds stop the clock, so stepping away doesn't lower your speed.
 
-Keys: <kbd>Tab</kbd> restarts, <kbd>Esc</kbd> finishes a session, <kbd>Ctrl</kbd>/<kbd>⌥</kbd> + <kbd>Backspace</kbd> deletes a word.
+Keys: <kbd>Enter</kbd> begins, <kbd>Esc</kbd> ends a session, <kbd>Ctrl</kbd>/<kbd>⌥</kbd> + <kbd>Backspace</kbd> deletes a word. Backspace can step back into the previous word only if it has a mistake.
+
+## Accessibility and performance
+
+- Reduced motion follows the system setting: transitions become instant and the garden stops swaying.
+- Keyboard-only play, visible focus, and a live region that announces the current word.
+- Works on phones with the native keyboard; the line shows fewer words on narrow screens.
+- Keystrokes never re-render React. The word line is drawn imperatively and only animates while something is moving, and the garden runs in its own `requestAnimationFrame` loop that lowers resolution and detail if frames start to drop. In testing it held 120 fps at over 400 wpm with 40 flowers.
+
+![A long session: a full garden of daisies, poppies, cosmos and tulips beneath the line](docs/garden.jpg)
 
 ## Technology
 
 - TypeScript, React 19 and Vite
-- HTML Canvas 2D for the garden: a single `requestAnimationFrame` loop, kept apart from React
-- GSAP for the results choreography
+- HTML Canvas 2D for the garden, with a dithered backdrop so the dark gradient never bands
 - Web Audio API for sound
-- `localStorage` for settings and saved gardens
-
-The code is split so gameplay and rendering never depend on each other:
+- `localStorage` for saved gardens and the sound setting
 
 ```
-src/engine/   typing state machine, metrics, word lists, seeded RNG
-src/garden/   garden layout and growth simulation, plant geometry, renderer
+src/engine/   typing state machine, metrics, word list, seeded RNG
+src/garden/   layout and growth simulation, plant geometry and shading, renderer
 src/audio/    synthesized sound
-src/store/    settings and saved gardens
-src/ui/       React components
+src/store/    saved gardens and settings
+src/ui/       React components and the imperative word stream
 ```
 
 Gardens are deterministic: every plant comes from a seed, so a saved garden is a few kilobytes of JSON that can be redrawn at any size.
@@ -64,8 +68,6 @@ npm run dev
 
 Then open the URL Vite prints (usually http://localhost:5173).
 
-### Other commands
-
 ```bash
 npm test          # unit tests (typing engine, metrics, garden determinism)
 npm run build     # type-check and build to dist/
@@ -74,15 +76,13 @@ npm run preview   # serve the production build locally
 
 ## Deployment
 
-The site is a static build. On Vercel, import the repository and keep the detected Vite settings (build command `npm run build`, output directory `dist`). Any static host works.
+The site is a static build. On Vercel, keep the detected Vite settings (build command `npm run build`, output directory `dist`). Any static host works.
 
 ## Acknowledgements
 
-- Typefaces, all under the SIL Open Font License, bundled through Fontsource:
-  [Fraunces](https://github.com/undercasetype/Fraunces) by Undercase Type,
-  [Newsreader](https://github.com/productiontype/Newsreader) by Production Type, and
-  [Figtree](https://github.com/erikdkennedy/figtree) by Erik Kennedy.
-- Passages are from public-domain works by Emerson, Whitman, Muir, Thoreau, Blake, Dickinson, Wordsworth, Shakespeare, Keats, Rossetti, Burnett and Tennyson.
+- Typefaces, both under the SIL Open Font License and bundled through Fontsource:
+  [Quicksand](https://github.com/andrew-paglinawan/QuicksandFamily) by Andrew Paglinawan, and
+  [Fraunces](https://github.com/undercasetype/Fraunces) by Undercase Type.
 - All flowers are drawn procedurally in code. There are no image or audio assets apart from the screenshots in `docs/`.
 
 ## License

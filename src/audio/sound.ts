@@ -1,7 +1,7 @@
 /**
  * Soft, synthesized feedback. Nothing is sampled, so there are no licensing concerns.
  *
- * - Key: a short band-passed noise "tap" (felt more than heard) plus a faint sine tick.
+ * - Key: a soft, rounded tone that drops in pitch, plus a breath of low-passed air.
  * - Word: a plucked note from a pentatonic scale that climbs gently with the streak.
  * - Bloom: two detuned sine partials with a slow decay, like a small glass chime.
  * - Mistake: a low, muted thump — information, not punishment.
@@ -74,35 +74,47 @@ class Sound {
     // Rapid typing gets slightly quieter taps so fast bursts never become a rattle.
     const gap = t - this.lastKey;
     this.lastKey = t;
-    const level = gap < 0.06 ? 0.55 : 0.8;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    src.playbackRate.value = 0.9 + Math.random() * 0.25;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 2400 + Math.random() * 1400;
-    bp.Q.value = 1.4;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.11 * level, t + 0.002);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
-    src.connect(bp).connect(g).connect(this.master!);
-    src.start(t, Math.random() * 0.2, 0.06);
-
+    const level = gap < 0.07 ? 0.6 : 0.9;
+    // A soft, rounded "tok": a sine that drops in pitch, like a fingertip on wood,
+    // with a breath of low-passed air. Never a mechanical click.
+    const f = 480 + Math.random() * 160;
     const o = ctx.createOscillator();
     o.type = 'sine';
-    o.frequency.value = 1800 + Math.random() * 500;
+    o.frequency.setValueAtTime(f * 1.5, t);
+    o.frequency.exponentialRampToValueAtTime(f, t + 0.03);
     const og = ctx.createGain();
-    og.gain.setValueAtTime(0.018 * level, t);
-    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+    og.gain.setValueAtTime(0, t);
+    og.gain.linearRampToValueAtTime(0.05 * level, t + 0.003);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
     o.connect(og).connect(this.master!);
     o.start(t);
-    o.stop(t + 0.04);
+    o.stop(t + 0.09);
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1400 + Math.random() * 600;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.03 * level, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+    src.connect(lp).connect(g).connect(this.master!);
+    src.start(t, Math.random() * 0.2, 0.05);
   }
 
-  word(streak: number) {
+  /** Begin, and other menu moments: one warm pluck with a faint chime above it. */
+  ui() {
     const ctx = this.ready();
     if (!ctx) return;
+    const t = ctx.currentTime;
+    this.pluck(ctx, t, BASE_HZ, 0.045);
+    this.chime(ctx, t + 0.06, BASE_HZ * 3, 0.012);
+  }
+
+  word(streak: number, correct = true) {
+    const ctx = this.ready();
+    if (!ctx || !correct) return;
     const t = ctx.currentTime;
     const step = PENTATONIC[Math.min(PENTATONIC.length - 1, Math.floor(streak / 3) % PENTATONIC.length)];
     const f = BASE_HZ * Math.pow(2, (step + (Math.random() < 0.3 ? 12 : 0)) / 12);
@@ -128,7 +140,7 @@ class Sound {
     o.frequency.exponentialRampToValueAtTime(120, t + 0.08);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.06, t + 0.006);
+    g.gain.linearRampToValueAtTime(0.035, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
     o.connect(g).connect(this.master!);
     o.start(t);

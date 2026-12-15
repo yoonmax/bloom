@@ -8,9 +8,3 @@ export function formatTime(ms: number): string {
 export function formatDate(ts: number): string {
   return new Date(ts).toLocaleDateString('en', { month: 'long', day: 'numeric', year: 'numeric' });
 }
-
-export function modeLabel(mode: string, detail?: string): string {
-  if (mode === 'sprint') return `Sprint, ${detail ?? ''}`.replace(/, $/, '');
-  if (mode === 'garden') return 'Garden';
-  return detail === 'passages' ? 'Zen, passages' : 'Zen';
-}

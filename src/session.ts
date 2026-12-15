@@ -1,154 +1,116 @@
 import { TypingEngine, type KeyEvent, type Stats } from './engine/typing';
-import { createWordSource, type ContentKind, type WordSource } from './engine/words';
+import { createWordSource } from './engine/words';
 import { mulberry32, newSeed } from './engine/rng';
-import { Garden, type GardenSnapshot } from './garden/garden';
+import type { Garden, GardenSnapshot } from './garden/garden';
 import { sound } from './audio/sound';
-import type { Mode, SessionStats } from './store/storage';
+import type { SessionStats } from './store/storage';
 
 export type Phase = 'ready' | 'typing' | 'results';
-
-export interface SessionConfig {
-  mode: Mode;
-  sprint: number;
-  content: ContentKind;
-}
 
 export interface Result {
   stats: SessionStats;
   snapshot: GardenSnapshot;
-  mode: Mode;
-  modeDetail?: string;
 }
 
 /**
- * Glue between the typing engine, the garden and sound. Holds no React state; the UI
- * subscribes to `version` changes through useSyncExternalStore.
+ * One continuous, untimed session: glue between the typing engine, the garden and sound.
+ * Holds no React state. Keystrokes notify `onKey` listeners (the word stream draws
+ * itself imperatively); only phase changes notify React.
  */
 export class Session {
   engine: TypingEngine;
   phase: Phase = 'ready';
   result: Result | null = null;
-  version = 0;
-  wordSeed = newSeed();
-  private source: WordSource | null = null;
-  private listeners = new Set<() => void>();
-  /** Fired when a flower starts blooming (for the wordmark and sound). */
-  onBloom: ((perfect: boolean) => void) | null = null;
+  private keyListeners = new Set<(ev: KeyEvent) => void>();
+  private phaseListeners = new Set<() => void>();
 
-  constructor(public garden: Garden, public config: SessionConfig) {
+  constructor(public garden: Garden) {
     this.engine = this.makeEngine();
+  }
+
+  onKey(fn: (ev: KeyEvent) => void) {
+    this.keyListeners.add(fn);
+    return () => void this.keyListeners.delete(fn);
   }
 
   subscribe = (fn: () => void) => {
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
+    this.phaseListeners.add(fn);
+    return () => void this.phaseListeners.delete(fn);
   };
-  getVersion = () => this.version;
+  getPhase = () => this.phase;
 
-  private emit() {
-    this.version++;
-    for (const l of this.listeners) l();
+  private setPhase(p: Phase) {
+    if (p === this.phase) return;
+    this.phase = p;
+    for (const l of this.phaseListeners) l();
   }
 
   private makeEngine(): TypingEngine {
-    if (this.config.mode === 'garden') {
-      this.source = null;
-      return new TypingEngine(null, 'free');
-    }
-    this.source = createWordSource(this.config.content, mulberry32(this.wordSeed));
-    return new TypingEngine(this.source, 'test');
+    return new TypingEngine(createWordSource(mulberry32(newSeed())), 'test', 40);
   }
 
-  get timed(): boolean {
-    return this.config.mode === 'sprint';
-  }
-
-  get limitMs(): number | undefined {
-    return this.timed ? this.config.sprint * 1000 : undefined;
-  }
-
-  sourceAt(i: number): string | undefined {
-    return this.source?.sourceAt?.(i);
-  }
-
-  /** Begin a fresh session. `repeat` keeps the same words; the garden always starts anew. */
-  restart(config: SessionConfig = this.config, opts: { repeat?: boolean } = {}) {
-    this.config = config;
-    if (!opts.repeat) this.wordSeed = newSeed();
+  /** Fresh words. `newGarden` also lets the current plants settle away. */
+  restart(opts: { newGarden?: boolean } = {}) {
     this.engine = this.makeEngine();
-    this.phase = 'ready';
     this.result = null;
-    this.garden.reset(newSeed());
-    this.emit();
-  }
-
-  elapsed(now = performance.now()): number {
-    return this.engine.elapsed(now, this.limitMs);
+    if (opts.newGarden) this.garden.reset(newSeed());
+    this.setPhase('ready');
+    this.notify({ type: 'none' });
   }
 
   stats(now = performance.now()): Stats {
-    return this.engine.stats(this.elapsed(now));
-  }
-
-  remainingMs(now = performance.now()): number | null {
-    if (!this.timed) return null;
-    const limit = this.limitMs!;
-    return this.engine.startedAt === null ? limit : Math.max(0, limit - (now - this.engine.startedAt));
+    return this.engine.stats(this.engine.elapsed(now));
   }
 
   char(ch: string) {
     if (this.phase === 'results') return;
-    const ev = this.engine.input(ch);
-    this.handle(ev);
+    this.handle(this.engine.input(ch));
   }
 
   backspace(word = false) {
     if (this.phase === 'results') return;
     const ev = word ? this.engine.deleteWord() : this.engine.backspace();
-    if (ev.type === 'back' && this.config.mode === 'garden' && ev.crossedWord) {
-      // Re-editing a word in garden mode re-plants it when it is submitted again.
-      this.garden.forgetWord(ev.wordIndex);
-    }
-    if (ev.type !== 'none') this.emit();
+    if (ev.type !== 'none') this.notify(ev);
+  }
+
+  private notify(ev: KeyEvent) {
+    for (const l of this.keyListeners) l(ev);
   }
 
   private handle(ev: KeyEvent) {
     if (ev.type === 'none') return;
-    if (this.phase === 'ready') this.phase = 'typing';
     const w = this.engine.words;
     if (ev.type === 'char') {
-      const word = this.config.mode === 'garden' ? w[ev.wordIndex].typed : w[ev.wordIndex].target;
-      this.garden.onChar(ev.wordIndex, word, ev.correct, ev.progress);
+      this.garden.onChar(ev.wordIndex, w[ev.wordIndex].target, ev.correct, ev.progress);
       if (ev.correct) sound.key();
       else sound.mistake();
     } else if (ev.type === 'submit') {
       this.garden.onSubmit(ev.wordIndex, ev.word, ev.perfect, ev.streak);
       if (!ev.correct) this.garden.onStreakBroken();
-      sound.key();
-      if (ev.correct) sound.word(ev.streak);
-      setTimeout(() => {
-        sound.bloom(ev.perfect);
-        this.onBloom?.(ev.perfect);
-      }, 140);
+      // The bloom is timed with the word stream's glide: both start on the space.
+      sound.word(ev.streak, ev.correct);
+      window.setTimeout(() => sound.bloom(ev.perfect), 120);
     }
-    this.emit();
+    // Notify before the phase change so the stream has drawn the first letter.
+    this.notify(ev);
+    if (this.phase === 'ready') this.setPhase('typing');
   }
 
-  /** Called on a timer by the UI: ends sprints when time runs out. */
-  tick(now = performance.now()) {
-    if (this.phase === 'typing' && this.timed && this.engine.startedAt !== null && now - this.engine.startedAt >= this.limitMs!) {
-      this.finish(now);
-    }
+  /** Keep growing the same garden after the results. */
+  resume() {
+    if (this.phase !== 'results') return;
+    this.engine.finished = false;
+    this.result = null;
+    this.setPhase('ready');
   }
 
   finish(now = performance.now()) {
     if (this.phase === 'results') return;
-    const s = this.engine.stats(this.elapsed(now), true);
+    const s = this.engine.stats(this.engine.elapsed(now), true);
     this.engine.finished = true;
     // Let the half-grown plant of an unfinished word bloom too: the garden settles complete.
     const cur = this.engine.current;
-    if (cur && cur.typed.length > 0) this.garden.onSubmit(this.engine.index, cur.target || cur.typed, false, this.engine.streak);
-    this.phase = 'results';
+    if (cur && cur.typed.length > 0) this.garden.onSubmit(this.engine.index, cur.target, false, this.engine.streak);
     this.result = {
       stats: {
         wpm: s.wpm,
@@ -162,10 +124,8 @@ export class Session {
         elapsedMs: s.elapsedMs,
       },
       snapshot: this.garden.snapshot(),
-      mode: this.config.mode,
-      modeDetail: this.config.mode === 'sprint' ? `${this.config.sprint}s` : this.config.mode === 'zen' ? this.config.content : undefined,
     };
-    sound.finish();
-    this.emit();
+    if (s.wordsCompleted > 0) sound.finish();
+    this.setPhase('results');
   }
 }

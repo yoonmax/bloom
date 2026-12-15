@@ -4,20 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>bloom.</title>
-    <meta name="description" content="A quiet typing game. Every word you type grows a living garden." />
-    <meta name="theme-color" content="#FAF9F6" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#161B18" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="A quiet typing game. Every word you type grows a small garden at dusk." />
+    <meta name="theme-color" content="#121B18" />
     <meta property="og:title" content="bloom." />
     <meta property="og:description" content="Every word you type grows a living garden." />
     <meta property="og:image" content="/og.png" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <script>
-      try {
-        var s = JSON.parse(localStorage.getItem('bloom.settings') || '{}');
-        var t = s.theme === 'dark' || (s.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
-        document.documentElement.dataset.theme = t;
-      } catch (e) {}
-    </script>
   </head>
   <body>
     <div id="root"></div>

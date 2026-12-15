@@ -1,10 +1,6 @@
 import { mulberry32, range, hashString, type Rng } from '../engine/rng';
 import { spring, stepSpring, type Spring, noise1, clamp01 } from './motion';
 import { makeGenome, plantColors, type Genome, type PlantColors, type PlantRecord, type Species } from './plants';
-import { PALETTES, type PaletteId, type ThemeName } from './palette';
-
-export type Density = 'sparse' | 'balanced' | 'lush';
-export type StylePref = 'auto' | Species;
 
 export interface Rect { left: number; top: number; right: number; bottom: number }
 
@@ -23,6 +19,8 @@ export interface Plant {
   born: number;
   /** Garden time at which a replayed plant starts growing. */
   startAt?: number;
+  /** Title-screen flower: 1 = standing alone behind the title, 0 = settled in the garden. */
+  heroT?: Spring;
 }
 
 export interface Tuft {
@@ -48,13 +46,14 @@ export interface GardenSnapshot {
   seed: number;
   /** Seed for the ground grass; stays constant across resets of a live garden. */
   tuftSeed?: number;
-  palette: PaletteId;
+  /** Older saves recorded a palette name; gardens now share one dusk palette. */
+  palette?: string;
   plants: PlantRecord[];
   keys: number;
 }
 
-const DENSITY: Record<Density, number> = { sparse: 0.65, balanced: 1, lush: 1.45 };
-const MAX_MOTES = 48;
+const DENSITY = 0.85;
+const MAX_MOTES = 28;
 
 /**
  * Garden state: layout, growth springs and ambient particles.
@@ -69,12 +68,10 @@ export class Garden {
   protect: Rect | null = null;
   keys = 0;
   streak = 0;
-  warmth: Spring = spring(0, 6, 1);
   time = 0;
   reduced = false;
-  density: Density = 'balanced';
-  style: StylePref = 'auto';
-  theme: ThemeName = 'light';
+  /** The flower standing behind the title on the start screen. */
+  hero: Plant | null = null;
   private rng: Rng;
   private byWord = new Map<number, Plant>();
   private moteTimer = 0;
@@ -82,7 +79,7 @@ export class Garden {
 
   readonly tuftSeed: number;
 
-  constructor(public seed: number, public palette: PaletteId = 'meadow', tuftSeed = seed) {
+  constructor(public seed: number, tuftSeed = seed) {
     this.rng = mulberry32(seed);
     this.tuftSeed = tuftSeed;
     this.makeTufts();
@@ -100,7 +97,44 @@ export class Garden {
     this.byWord.clear();
     this.keys = 0;
     this.streak = 0;
-    this.warmth.target = 0;
+    this.hero = null;
+  }
+
+  /** Grow the title-screen flower. It later walks into the garden with `releaseHero`. */
+  plantHero() {
+    const r = mulberry32(this.seed ^ 0x2545f491);
+    const side = r() < 0.5 ? -1 : 1;
+    const rec: PlantRecord = { species: 'cosmos', seed: (this.seed ^ 0x68e31da4) >>> 0, x: 0.5 + side * range(r, 0.3, 0.36), depth: 0.1, height: 0.34, color: 0, perfect: true, rare: false, hero: true };
+    const p = this.makePlant(rec);
+    p.grow = spring(0, 7, 1);
+    p.bloom = spring(0, 9, 0.86);
+    p.heroT = spring(1, 9, 1);
+    p.grow.target = 1;
+    p.bloomQueued = true;
+    if (this.reduced) {
+      p.grow.x = 1;
+      p.bloom.x = p.bloom.target = 1;
+      p.bloomQueued = false;
+    }
+    this.plants.push(p);
+    this.plants.sort((a, b) => b.rec.depth - a.rec.depth);
+    this.hero = p;
+  }
+
+  /** The title flower settles into its place in the garden. */
+  releaseHero() {
+    const p = this.hero;
+    if (!p || !p.heroT) return;
+    p.heroT.target = 0;
+    if (this.reduced) p.heroT.x = 0;
+    // Finish growing at garden pace if the player began before it bloomed.
+    p.grow.k = 40;
+    p.grow.c = 2 * Math.sqrt(40);
+    p.bloom.k = 26;
+    p.bloom.c = 2 * Math.sqrt(26) * 0.85;
+    p.grow.target = 1;
+    if (p.bloom.target < 1) p.bloomQueued = true;
+    this.hero = null;
   }
 
   /** Multiplies stem heights when a saved garden is shown on its own (no text to avoid). */
@@ -115,7 +149,7 @@ export class Garden {
   }
 
   get capacity(): number {
-    return Math.round(Math.max(24, Math.min(150, (this.W / (24 * this.unit)) * DENSITY[this.density])));
+    return Math.round(Math.max(20, Math.min(120, (this.W / (24 * this.unit)) * DENSITY)));
   }
 
   get groundH(): number {
@@ -127,20 +161,8 @@ export class Garden {
     this.H = Math.max(1, H);
   }
 
-  setTheme(theme: ThemeName) {
-    if (theme === this.theme) return;
-    this.theme = theme;
-    for (const p of this.plants) p.colors = null;
-  }
-
-  setPalette(id: PaletteId) {
-    if (id === this.palette) return;
-    this.palette = id;
-    for (const p of this.plants) p.colors = null;
-  }
-
   colorsOf(p: Plant): PlantColors {
-    if (!p.colors) p.colors = plantColors(p.rec, PALETTES[this.palette], this.theme);
+    if (!p.colors) p.colors = plantColors(p.rec);
     return p.colors;
   }
 
@@ -153,7 +175,7 @@ export class Garden {
       for (let j = 0; j < m; j++) {
         blades.push({ a: range(r, -0.5, 0.5), len: range(r, 8, 22), w: range(r, 1.6, 2.6), bend: range(r, 0.2, 0.9), shade: r() });
       }
-      this.tufts.push({ x: (i + range(r, -0.4, 0.4)) / n, depth: r(), blades, threshold: r() * 260, grow: spring(0, 40, 1) });
+      this.tufts.push({ x: (i + range(r, -0.4, 0.4)) / n, depth: r(), blades, threshold: r() * 280 - 30, grow: spring(0, 40, 1) });
     }
   }
 
@@ -189,7 +211,6 @@ export class Garden {
       p.rec.perfect = true;
       p.genome = makeGenome(p.rec);
     }
-    this.warmth.target = clamp01(this.plants.length / 60) * 0.6 + clamp01(streak / 30) * 0.4;
   }
 
   onStreakBroken() {
@@ -201,7 +222,6 @@ export class Garden {
   }
 
   private chooseSpecies(word: string, r: Rng): Species {
-    if (this.style !== 'auto') return this.style;
     const len = word.length;
     const s = this.streak;
     const w: [Species, number][] = [
@@ -235,14 +255,19 @@ export class Garden {
     return range(r, a, b) * (0.85 + Math.min(10, len) * 0.025);
   }
 
-  /** Available stem height (px) at a root x, keeping flowers clear of the text and header. */
+  /**
+   * Available stem height (px) at a root x. Flowers keep to the lower part of the screen
+   * and stay well clear of the typing line.
+   */
   private headroom(xPx: number, rootY: number): number {
-    const top = 84;
+    // A gentle vale: taller at the edges, lower beneath the words, framing the line.
+    const c = 1 - Math.min(1, Math.abs(xPx / this.W - 0.5) * 2);
+    const top = Math.max(96, this.H * (0.36 + 0.1 * c * c));
     const free = rootY - top;
     if (!this.protect) return free;
-    const m = 28 * this.unit;
+    const m = 34 * this.unit;
     const { left, right, bottom } = this.protect;
-    if (xPx > left - m && xPx < right + m) return Math.max(0, rootY - bottom - m);
+    if (xPx > left - m && xPx < right + m) return Math.max(0, Math.min(free, rootY - bottom - m));
     return free;
   }
 
@@ -254,7 +279,7 @@ export class Garden {
     const seed = hashString(word + ':' + wordIndex) ^ this.seed;
     const r = mulberry32(seed);
     let species = this.chooseSpecies(word, r);
-    const rare = this.style === 'auto' && (this.streak > 0 && this.streak % 25 === 24 ? true : r() < 0.012);
+    const rare = this.streak > 0 && this.streak % 25 === 24 ? true : r() < 0.012;
     if (rare) species = 'ranunculus';
 
     // Best-candidate sampling: blue-noise spacing reads as composed rather than scattered.
@@ -277,7 +302,8 @@ export class Garden {
       const xPx = x * this.W;
       const room = this.headroom(xPx, this.rootY(depth)) / this.H / scale;
       if (room < minH * 0.8) continue;
-      const height = Math.min(natural, room * 0.92);
+      // Use a varied share of the room so stems never line up under a flat ceiling.
+      const height = Math.min(natural, room * range(r, 0.62, 0.94));
       let d = Infinity;
       for (const p of alive) {
         const dx = (p.rec.x - x) * this.W;
@@ -319,7 +345,8 @@ export class Garden {
       genome: makeGenome(rec),
       colors: null,
       grow: spring(grown ? 1 : 0, 70, 1),
-      bloom: spring(grown ? 1 : 0, 34, 0.62),
+      // Lightly underdamped: petals settle with a breath of overshoot, never a wobble.
+      bloom: spring(grown ? 1 : 0, 30, 0.8),
       kick: spring(0, 160, 0.32),
       bloomQueued: false,
       life: spring(grown ? 1 : 0, 30, 1),
@@ -346,7 +373,6 @@ export class Garden {
 
   update(dt: number) {
     this.time += dt;
-    stepSpring(this.warmth, dt);
     for (const t of this.tufts) {
       t.grow.target = clamp01((this.keys - t.threshold) / 24);
       stepSpring(t.grow, dt);
@@ -369,6 +395,10 @@ export class Garden {
       stepSpring(p.bloom, dt);
       stepSpring(p.kick, dt);
       stepSpring(p.life, dt);
+      if (p.heroT) {
+        stepSpring(p.heroT, dt);
+        if (p.heroT.target === 0 && p.heroT.x === 0) p.heroT = undefined;
+      }
       if (p.life.target === 0 && p.life.x < 0.01) removed = true;
       if (!this.reduced && p.bloomedAt < Infinity && this.time - p.bloomedAt < 0.9 && p.bloom.x > 0.85 && this.motes.length < MAX_MOTES && (p.rec.perfect || this.streak >= 5) && this.rng() < dt * 3) {
         this.emitMote(p);
@@ -380,10 +410,10 @@ export class Garden {
     // Occasional drifting pollen from established flowers.
     if (!this.reduced) {
       this.moteTimer -= dt;
-      const rate = 2.6 - Math.min(1.8, this.streak / 20);
+      const rate = 3.4 - Math.min(2, this.streak / 20);
       if (this.moteTimer <= 0 && this.plants.length > 3) {
         this.moteTimer = rate * (0.6 + this.rng() * 0.8);
-        const bloomed = this.plants.filter((p) => p.bloom.x > 0.9 && p.rec.species !== 'wild');
+        const bloomed = this.plants.filter((p) => p.bloom.x > 0.9 && p.rec.species !== 'wild' && !p.heroT);
         if (bloomed.length && this.motes.length < MAX_MOTES) this.emitMote(bloomed[Math.floor(this.rng() * bloomed.length)]);
       }
     }
@@ -420,7 +450,7 @@ export class Garden {
     const xp = p.rec.x * 6;
     const breeze = Math.sin(t * 0.42 - xp) * 0.55 + Math.sin(t * 0.17 + xp * 0.6) * 0.45;
     const own = noise1(t * p.genome.swayFreq + p.genome.swayPhase, 1);
-    return (breeze * 0.022 + own * 0.016) * (0.6 + 0.4 * p.bloom.x);
+    return (breeze * 0.02 + own * 0.014) * (0.6 + 0.4 * p.bloom.x);
   }
 
   /** Highest point (px) reached by any living flower, including its head. */
@@ -446,18 +476,16 @@ export class Garden {
     return {
       seed: this.seed,
       tuftSeed: this.tuftSeed,
-      palette: this.palette,
       plants: this.plants.filter((p) => p.life.target > 0 && p.grow.target > 0).map((p) => ({ ...p.rec })),
       keys: this.keys,
     };
   }
 
   static fromSnapshot(s: GardenSnapshot, opts: { grown?: boolean } = {}): Garden {
-    const g = new Garden(s.seed, s.palette, s.tuftSeed ?? s.seed);
+    const g = new Garden(s.seed, s.tuftSeed ?? s.seed);
     g.keys = s.keys;
     g.plants = s.plants.map((rec) => g.makePlant({ ...rec }, opts.grown ?? true));
     g.plants.sort((a, b) => b.rec.depth - a.rec.depth);
-    g.warmth.x = g.warmth.target = Math.min(1, g.plants.length / 60) * 0.6;
     // Plants were kept short under the typing text; standing alone they can reach up.
     const tallest = s.plants.reduce((m, p) => Math.max(m, p.height), 0.01);
     g.heightScale = Math.max(1, Math.min(1.7, 0.56 / tallest));
