@@ -1,0 +1,14 @@
+node_modules
+dist
+.vite
+coverage
+*.log
+.env
+.env.*
+.DS_Store
+.vercel
+test-results
+playwright-report
+/tmp
+.playwright-mcp
+.claude
