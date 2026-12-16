@@ -6,10 +6,11 @@ import type { TypingEngine, WordState } from '../engine/typing';
  *
  * Every word owns one element for its whole life (stable identity) and sits at a
  * measured position on an endless horizontal track. The camera eases so the active
- * word stays centred; each word's opacity follows its smoothed distance from the
- * active word (its "rank"). Position and opacity share one critically damped motion,
- * so a completed word drifts left and dissolves while the next one glides into place
- * with no snapping, whatever the words' widths.
+ * word stays centred. A word's opacity is its state (active, upcoming, typed; eased by
+ * its smoothed "rank") times a fade by its distance from the centre. The fade is the
+ * same on both sides, so the line reaches equally far left and right: upcoming words
+ * are readable well before they arrive, and typed words settle to a dim trail that
+ * drifts all the way to the left edge before it dissolves.
  */
 
 interface WordEl {
@@ -29,29 +30,26 @@ interface WordEl {
   active: boolean;
 }
 
-/** Opacity by rank: the active word, one or two fainter words ahead, the last one fading behind. */
-const RANK_OPACITY: [number, number][] = [
-  [-2, 0],
-  [-1, 0.11],
-  [0, 1],
-  [1, 0.34],
-  [2, 0.12],
-  [3, 0],
-];
+/** Brightness of upcoming words and of the trail of typed words, before the edge fade. */
+const AHEAD_LEVEL = 0.5;
+const BEHIND_LEVEL = 0.26;
+/** Fraction of the half-width over which words fade out toward each edge (tighter on a phone). */
+const FADE_SPAN = 0.62;
+const FADE_SPAN_NARROW = 0.4;
 
-function opacityAt(r: number): number {
-  if (r <= RANK_OPACITY[0][0] || r >= RANK_OPACITY[RANK_OPACITY.length - 1][0]) return 0;
-  for (let k = 1; k < RANK_OPACITY.length; k++) {
-    const [r1, o1] = RANK_OPACITY[k];
-    if (r <= r1) {
-      const [r0, o0] = RANK_OPACITY[k - 1];
-      const t = (r - r0) / (r1 - r0);
-      // smoothstep between stops so opacity has no visible kinks mid-glide
-      const s = t * t * (3 - 2 * t);
-      return o0 + (o1 - o0) * s;
-    }
-  }
-  return 0;
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/** State brightness by smoothed rank: typed trail, the active word, upcoming words. */
+function levelAt(r: number): number {
+  if (r >= 1) return AHEAD_LEVEL;
+  if (r <= -1) return BEHIND_LEVEL;
+  return r >= 0 ? 1 + (AHEAD_LEVEL - 1) * smooth(r) : 1 + (BEHIND_LEVEL - 1) * smooth(-r);
+}
+
+/** Edge fade by signed distance from the centre, as a fraction of the half-width. Symmetric. */
+function edgeAt(d: number, span: number): number {
+  const t = (1 - Math.abs(d)) / span;
+  return t <= 0 ? 0 : t >= 1 ? 1 : t;
 }
 
 /** Exact critically damped step toward `target` (stable for any dt, never overshoots). */
@@ -63,8 +61,9 @@ function crit(o: { x: number; v: number }, target: number, omega: number, dt: nu
   o.v = (o.v - omega * k) * e;
 }
 
-const BEHIND = 2;
-const AHEAD = 4;
+/** Upcoming words are laid out until they pass the right edge (within these bounds). */
+const AHEAD_MIN = 2;
+const AHEAD_MAX = 16;
 /** Glide speed of the line (rad/s). ~0.45 s to settle. */
 const OMEGA = 10.5;
 /** The caret follows each keystroke much faster than the line moves. */
@@ -79,6 +78,10 @@ export class WordStream {
   private raf = 0;
   private last = 0;
   private gap = 16;
+  /** Half the visible width of the line, in px: how far words reach on each side. */
+  private reach = 470;
+  /** Last word index laid out ahead. */
+  private hi = 0;
   private active = -1;
   private engine: TypingEngine | null = null;
   reduced = false;
@@ -112,6 +115,7 @@ export class WordStream {
   private measureGap() {
     const fs = parseFloat(getComputedStyle(this.track).fontSize) || 40;
     this.gap = fs * 0.44;
+    this.reach = (this.track.parentElement?.clientWidth || 940) / 2;
   }
 
   /** Re-measure every word (fonts loaded, viewport resized). */
@@ -129,9 +133,19 @@ export class WordStream {
     const e = this.engine;
     if (!e) return;
     const a = e.index;
-    const lo = Math.max(0, a - BEHIND);
-    const hi = a + AHEAD;
-    for (let i = lo; i <= hi && i < e.words.length; i++) this.ensure(i);
+    // The previous word (so stepping back always has somewhere to land), the active
+    // word, then upcoming words until they run past the right edge.
+    for (let i = Math.max(0, a - 1); i <= a && i < e.words.length; i++) this.ensure(i);
+    const cur = this.words.find((w) => w.i === a);
+    const centre = cur ? cur.tx + cur.w / 2 : 0;
+    let hi = a;
+    for (let i = a + 1; i < e.words.length && i <= a + AHEAD_MAX; i++) {
+      this.ensure(i);
+      hi = i;
+      const w = this.words.find((x) => x.i === i)!;
+      if (i >= a + AHEAD_MIN && w.tx - centre > this.reach * 1.05) break;
+    }
+    this.hi = hi;
 
     // Letters and widths of words whose state changed (normally just the active one).
     let widthChanged = false;
@@ -290,13 +304,14 @@ export class WordStream {
     else this.snap();
   };
 
-  /** Drop words that have fully dissolved behind (or far ahead after stepping back). */
+  /** Drop words that have drifted past the left edge (or past the right after stepping back). */
   private prune() {
     const e = this.engine!;
     const a = e.index;
     let removed = false;
     this.words = this.words.filter((w) => {
-      const gone = (w.i < a - BEHIND && w.r <= -1.98) || w.i > a + AHEAD;
+      const left = this.cam.x + w.x;
+      const gone = (w.i < a - 1 && left + w.w < -this.reach) || (w.i > this.hi && left > this.reach);
       if (gone) {
         w.el.remove();
         removed = true;
@@ -322,10 +337,12 @@ export class WordStream {
   }
 
   private apply() {
+    const span = this.reach < 320 ? FADE_SPAN_NARROW : FADE_SPAN;
     this.track.style.transform = `translate3d(${this.cam.x.toFixed(2)}px,0,0)`;
     for (const w of this.words) {
       w.el.style.transform = `translate3d(${w.x.toFixed(2)}px,0,0)`;
-      const o = opacityAt(w.r);
+      const d = (this.cam.x + w.x + w.w / 2) / this.reach;
+      const o = levelAt(w.r) * edgeAt(d, span);
       w.el.style.opacity = o.toFixed(3);
       w.el.style.visibility = o < 0.002 ? 'hidden' : '';
     }

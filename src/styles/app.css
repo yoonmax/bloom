@@ -99,14 +99,14 @@ button { font: inherit; color: inherit; }
 }
 .stream {
   position: relative;
-  width: min(92vw, 940px);
+  width: min(96vw, 1240px);
   height: calc(var(--line) * 1.8);
   font-size: var(--line);
   font-weight: 600;
   letter-spacing: 0.008em;
-  /* Words appear and dissolve at the edges rather than being cut off. */
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  /* Words fade by distance in JS; this only softens a long word crossing the edge. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
 }
 .stream__track { position: absolute; left: 50%; top: 0; height: 100%; will-change: transform; }
 .sw {
@@ -120,7 +120,7 @@ button { font: inherit; color: inherit; }
   will-change: transform, opacity;
 }
 .ch { transition: color 150ms ease-out; }
-.sw.on .ch { color: rgba(245, 246, 243, 0.7); }
+.sw.on .ch { color: rgba(245, 246, 243, 0.8); }
 .sw .ch.ok { color: var(--ink); }
 .sw.on .ch.ok { animation: lit 560ms var(--ease-out); }
 .sw .ch.bad { color: var(--rose); }
@@ -429,11 +429,10 @@ button { font: inherit; color: inherit; }
 
 @media (max-width: 640px) {
   :root { --line: clamp(30px, 8.4vw, 38px); --line-y: calc(var(--vvh, 100dvh) * 0.36); }
-  /* Fewer words on a phone: the active word and the next, with the rest dissolving at the edge. */
   .stream {
     width: 100vw;
-    -webkit-mask-image: linear-gradient(90deg, transparent 4%, #000 30%, #000 70%, transparent 96%);
-    mask-image: linear-gradient(90deg, transparent 4%, #000 30%, #000 70%, transparent 96%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
   }
   .menu__center { transform: translateY(16vh); }
   .menu__sub { margin: 16px 0 36px; }
